@@ -226,3 +226,39 @@ body:has(dialog[open]){overflow:hidden}
 #categories .catalog-search.is-open:after{border-color:#88749f;box-shadow:0 0 0 3px #88749f14}
 #categories .catalog-search-trigger,#categories .catalog-search-trigger:hover,#categories .catalog-search-field,#categories .catalog-search-field:focus-within{border-color:transparent;background:transparent;box-shadow:none}
 @media(prefers-reduced-motion:reduce){#categories .catalog-search{transition:none}}
+
+/* Filters are scoped to their category or subcategory. */
+.catalog-price-controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;padding:16px 24px;background:#faf9fc;border-bottom:1px solid #e6e1eb}
+.catalog-price-label{display:flex;flex-direction:column;gap:6px;font-size:11px;line-height:1.4;color:#77717e;min-width:0}
+.catalog-price-controls select,.catalog-price-controls input{font:inherit;font-size:14px;color:#202126;background:#fff;border:1px solid #dad3e2;border-radius:10px;height:42px;padding:8px 11px;box-sizing:border-box}
+.catalog-price-sort{max-width:100%;width:210px}
+.catalog-price-controls input{width:125px}
+.catalog-price-range{display:flex;gap:8px}
+.catalog-price-controls :is(input,select,button):focus-visible{outline:2px solid #9985ad;outline-offset:2px}
+.catalog-price-controls input[aria-invalid=true]{border-color:#bd6d78}
+.catalog-price-reset{height:42px;padding:8px 14px;background:white;color:#746086;border:1px solid #dad3e2;border-radius:10px;cursor:pointer;font:inherit;font-size:13px}
+.catalog-price-reset:disabled{opacity:.4;cursor:default}
+.catalog-price-status{flex-basis:100%;margin:0;font-size:12px;line-height:1.5;color:#82758d}
+.catalog-price-status:empty{display:none}
+.catalog-price-empty{padding:25px 12px;text-align:center;grid-column:1/-1;color:#77717e}
+@media(max-width:600px){.catalog-price-controls{padding:14px 16px;gap:10px}.catalog-price-controls>.catalog-price-label{flex:1 1 100%}.catalog-price-sort{width:100%}.catalog-price-range{flex:1;min-width:0}.catalog-price-range .catalog-price-label{flex:1}.catalog-price-controls input{width:100%;min-width:0;font-size:16px}.catalog-price-reset{padding:8px 11px}}
+
+/* Sorting menu, with the same violet focus treatment as the main search. */
+.catalog-sort{position:relative;flex:0 1 210px;min-width:185px;z-index:4;align-self:flex-end}
+.catalog-sort-trigger{display:flex;align-items:center;justify-content:flex-start;gap:9px;width:100%;height:42px;box-sizing:border-box;padding:8px 12px;background:#fff;color:#514659;border:1px solid #dad3e2;border-radius:12px;font:inherit;font-size:14px;cursor:pointer;transition:border-color .18s,box-shadow .18s,color .18s}
+.catalog-sort svg{width:18px;height:18px;flex:0 0 18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.catalog-sort-text{flex:1;text-align:left;white-space:nowrap}
+.catalog-sort-chevron{transition:transform .2s}
+.catalog-sort.is-open .catalog-sort-chevron{transform:rotate(180deg)}
+.catalog-sort-trigger:hover,.catalog-sort.is-open .catalog-sort-trigger,.catalog-sort-trigger:focus-visible,.catalog-sort-trigger.has-value,.catalog-price-reset:not(:disabled):hover,.catalog-price-reset:not(:disabled):focus-visible,.catalog-price-controls input:hover,.catalog-price-controls input:focus{border-color:#88749f;box-shadow:0 0 0 3px #88749f14;outline:none;color:#665078}
+.catalog-price-controls input,.catalog-price-reset{border-radius:12px;transition:border-color .18s,box-shadow .18s,color .18s}
+.catalog-sort-menu{position:absolute;left:0;top:100%;width:100%;min-width:185px;box-sizing:border-box;margin:0;padding:8px;background:white;border:1px solid #d8cfe3;border-radius:14px;box-shadow:0 12px 28px #3e2c501a;z-index:20;animation:catalog-sort-appear .15s ease-out}
+.catalog-sort-menu[hidden]{display:none!important}
+.catalog-sort-option{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:11px 10px;border:1px solid transparent;background:white;border-radius:9px;color:#343038;text-align:left;font:inherit;font-size:13px;cursor:pointer}
+.catalog-sort-option:hover,.catalog-sort-option:focus-visible{background:#f6f2fa;border-color:#d8cfe3;color:#665078;outline:none}
+.catalog-sort-option[aria-checked=true]{color:#665078;background:#faf8fc}
+.catalog-sort-check{opacity:0}
+.catalog-sort-option[aria-checked=true] .catalog-sort-check{opacity:1}
+@keyframes catalog-sort-appear{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:600px){.catalog-sort{flex:1 1 100%;width:100%}}
+@media(prefers-reduced-motion:reduce){.catalog-sort-chevron,.catalog-sort-trigger,.catalog-price-controls input,.catalog-price-reset{transition:none}.catalog-sort-menu{animation:none}}

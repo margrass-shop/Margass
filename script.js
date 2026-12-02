@@ -93,7 +93,7 @@ function element(tag, className, content) {
 
 function renderCard(product, initialVariant = 0) {
  const hasOptions = Boolean(product.variants[0].label);
- const isTire = product.category === 'Запчасти' && product.subcategory === 'Покрышки';
+ const isTire = product.category === 'Запчасти' && ['Покрышки', 'Покрышки, камеры и колёса'].includes(product.subcategory);
  const card = element('article', 'product-card');
  if (product.type === 'ГИРОСКУТЕР') card.classList.add('hoverboard-card');
  if (isTire) card.classList.add('tire-card');
@@ -201,6 +201,143 @@ function renderCard(product, initialVariant = 0) {
  return card;
 }
 
+const priceControls = new WeakMap();
+let priceControlId = 0;
+function clearPriceControls(list) {
+ priceControls.get(list)?.remove();
+ priceControls.delete(list);
+}
+function filterAndSortProducts(products, {from = null, to = null, sort = ''} = {}) {
+ const rangeActive = from !== null || to !== null;
+ const selected = products.map((product, index) => {
+  const variants = rangeActive ? product.variants.filter(variant =>
+   (from === null || variant.price >= from) && (to === null || variant.price <= to)) : product.variants;
+  return {product: rangeActive ? {...product, variants} : product, index};
+ }).filter(item => item.product.variants.length);
+ if (sort) selected.sort((a, b) => {
+  const priceA = Math.min(...a.product.variants.map(variant => variant.price));
+  const priceB = Math.min(...b.product.variants.map(variant => variant.price));
+  return (sort === 'desc' ? priceB - priceA : priceA - priceB) || a.index - b.index;
+ });
+ return selected.map(item => item.product);
+}
+function priceIcon(path, className) {
+ const ns = 'http://www.w3.org/2000/svg';
+ const svg = document.createElementNS(ns, 'svg');
+ svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden','true');
+ svg.setAttribute('class', className);
+ const shape = document.createElementNS(ns, 'path'); shape.setAttribute('d', path);
+ svg.append(shape); return svg;
+}
+function createPriceSort(id, onChange) {
+ const root = element('div', 'catalog-sort');
+ const trigger = element('button', 'catalog-sort-trigger'); trigger.type = 'button';
+ trigger.id = 'catalog-price-' + id + '-sort';
+ trigger.setAttribute('aria-haspopup','menu'); trigger.setAttribute('aria-expanded','false');
+ const text = element('span', 'catalog-sort-text', 'Сортировка');
+ trigger.append(priceIcon('M8 4v16m-4-4 4 4 4-4M16 20V4m-4 4 4-4 4 4', 'catalog-sort-icon'), text, priceIcon('m6 9 6 6 6-6', 'catalog-sort-chevron'));
+ const menu = element('div','catalog-sort-menu'); menu.id = 'catalog-price-' + id + '-menu';
+ menu.setAttribute('role','menu'); menu.setAttribute('aria-label','Порядок по цене'); menu.hidden = true;
+ trigger.setAttribute('aria-controls',menu.id);
+ let value = '', pinned = false;
+ const choices = [['','По умолчанию'],['asc','Дешевле'],['desc','Дороже']];
+ const buttons = choices.map(([optionValue,title]) => {
+  const button = element('button','catalog-sort-option'); button.type = 'button';
+  button.setAttribute('role','menuitemradio'); button.setAttribute('aria-checked',String(optionValue === value));
+  button.tabIndex = -1;
+  button.append(element('span','',title), priceIcon('m5 12 4 4L19 6','catalog-sort-check'));
+  button.addEventListener('click', () => { setValue(optionValue); closeMenu(); trigger.focus(); onChange(); });
+  menu.append(button); return button;
+ });
+ function setValue(next) {
+  value = next;
+  text.textContent = next === 'asc' ? 'Сначала дешевле' : next === 'desc' ? 'Сначала дороже' : 'Сортировка';
+  buttons.forEach((button,index) => button.setAttribute('aria-checked',String(choices[index][0] === value)));
+  trigger.classList.toggle('has-value',Boolean(value));
+ }
+ function openMenu() {
+  root.classList.add('is-open'); menu.hidden = false; trigger.setAttribute('aria-expanded','true');
+ }
+ function closeMenu() {
+  root.classList.remove('is-open'); menu.hidden = true; trigger.setAttribute('aria-expanded','false'); pinned = false;
+ }
+ root.closePriceMenu = closeMenu;
+ root.append(trigger,menu);
+ root.addEventListener('pointerenter', event => { if (event.pointerType === 'mouse') openMenu(); });
+ root.addEventListener('pointerleave', event => {
+  if (event.pointerType === 'mouse' && !pinned && !menu.contains(document.activeElement)) closeMenu();
+ });
+ trigger.addEventListener('click', () => {
+  if (pinned && root.classList.contains('is-open')) closeMenu();
+  else {pinned = true; openMenu();}
+ });
+ root.addEventListener('focusout', event => { if (!root.contains(event.relatedTarget)) closeMenu(); });
+ root.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {event.preventDefault(); event.stopPropagation(); closeMenu(); trigger.focus(); return;}
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+   event.preventDefault(); pinned = true; openMenu();
+   const index = buttons.indexOf(document.activeElement);
+   const next = index === -1 ? (event.key === 'ArrowDown' ? 0 : buttons.length - 1) : (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+   buttons[next].focus();
+  }
+ });
+ return {element:root, get value(){return value;}, set value(next){setValue(next);closeMenu();}};
+}
+// One outside-click handler for all category/subcategory menus.
+document.addEventListener('pointerdown', event => {
+ document.querySelectorAll('.catalog-sort.is-open').forEach(root => {
+  if (!root.contains(event.target)) root.closePriceMenu();
+ });
+});
+
+function renderFilteredProducts(list, products) {
+ clearPriceControls(list);
+ const controls = element('div', 'catalog-price-controls');
+ controls.setAttribute('role', 'group');
+ controls.setAttribute('aria-label', 'Фильтры товаров по цене');
+ const id = ++priceControlId;
+ function labeledControl(title, control, suffix) {
+  const label = element('label', 'catalog-price-label', title);
+  control.id = 'catalog-price-' + id + '-' + suffix;
+  label.htmlFor = control.id;
+  label.append(control);
+  return label;
+ }
+ const sort = createPriceSort(id, update);
+ const range = element('div', 'catalog-price-range');
+ const from = element('input', 'catalog-price-input');
+ const to = element('input', 'catalog-price-input');
+ for (const input of [from, to]) {
+  input.type = 'number'; input.min = '0'; input.step = 'any'; input.inputMode = 'decimal';
+ }
+ from.placeholder = 'От'; to.placeholder = 'До';
+ range.append(labeledControl('Цена от, ₽', from, 'from'), labeledControl('Цена до, ₽', to, 'to'));
+ const reset = element('button', 'catalog-price-reset', 'Сбросить'); reset.type = 'button'; reset.disabled = true;
+ const status = element('p', 'catalog-price-status'); status.setAttribute('role','status');
+ controls.append(sort.element, range, reset, status);
+ list.before(controls); priceControls.set(list, controls);
+ function update() {
+  const min = from.value === '' ? null : Number(from.value);
+  const max = to.value === '' ? null : Number(to.value);
+  const invalid = from.validity.badInput || to.validity.badInput ||
+   (min !== null && (!Number.isFinite(min) || min < 0)) || (max !== null && (!Number.isFinite(max) || max < 0));
+  const inverted = min !== null && max !== null && min > max;
+  from.setAttribute('aria-invalid', String(invalid || inverted)); to.setAttribute('aria-invalid', String(invalid || inverted));
+  reset.disabled = !sort.value && from.value === '' && to.value === '' && !invalid;
+  if (invalid || inverted) {
+   status.textContent = inverted ? 'Цена «от» должна быть не больше цены «до».' : 'Укажите корректную цену от 0 ₽.';
+   list.replaceChildren(); return;
+  }
+  const visible = filterAndSortProducts(products, {from: min, to: max, sort: sort.value});
+  status.textContent = reset.disabled ? '' : 'Найдено товаров: ' + visible.length;
+  list.replaceChildren(...visible.map(product => renderCard(product)));
+  if (!visible.length) list.append(element('p', 'catalog-price-empty', 'В этом диапазоне цен товаров нет.'));
+ }
+ from.addEventListener('input', update); to.addEventListener('input', update);
+ reset.addEventListener('click', () => {sort.value = ''; from.value = ''; to.value = ''; update();});
+ update();
+}
+
 function showMessage(title, message) {
  emptyDialog.querySelector('h2').textContent = title;
  emptyDialog.querySelector('p').textContent = message;
@@ -221,18 +358,27 @@ for (const button of partFilters) {
  button.addEventListener('click', () => selectParts(button));
 }
 
+const legacyPartsGroups = new Map([
+ ['Покрышки', 'Покрышки, камеры и колёса'],
+ ['Прочие запчасти и аксессуары', 'Прочие запчасти']
+]);
+
 function renderParts(products) {
+ const buckets = new Map(partFilters.map(button => [button.textContent.trim(), button]));
+ const fallback = buckets.get('Прочие запчасти');
  let firstAvailable;
  for (const button of partFilters) {
   const panel = document.getElementById(button.getAttribute('aria-controls'));
-  const items = products.filter(product => product.subcategory === button.textContent.trim() ||
-   (button.dataset.parts === 'other' && !partFilters.some(filter => filter.textContent.trim() === product.subcategory)));
+  const items = products.filter(product => {
+   const group = legacyPartsGroups.get(product.subcategory) ?? product.subcategory;
+   return (buckets.get(group) ?? fallback) === button;
+  });
   panel.classList.toggle('parts-empty', !items.length);
   if (items.length) {
    firstAvailable ??= button;
    const list = element('div', 'product-list');
-   list.append(...items.map(product => renderCard(product)));
    panel.replaceChildren(list);
+   renderFilteredProducts(list, items);
   } else {
    panel.replaceChildren(element('h3', '', button.textContent.trim()), element('p', '', 'Товара нет в наличии'));
   }
@@ -254,6 +400,7 @@ for (const category of categories) {
   const loading = element('p', 'catalog-loading', 'Загружаем товары…');
   loading.setAttribute('role', 'status');
   loading.style.cssText = 'padding:32px 16px;text-align:center;grid-column:1/-1';
+  clearPriceControls(catalogList);
   catalogList.replaceChildren(loading);
   catalogList.setAttribute('aria-busy', 'true');
   if (!catalogDialog.open) catalogDialog.showModal();
@@ -271,7 +418,7 @@ for (const category of categories) {
     partsDialog.scrollTop = 0;
    } else {
     catalogDialog.querySelector('h2').textContent = title;
-    catalogList.replaceChildren(...products.map(product => renderCard(product)));
+    renderFilteredProducts(catalogList, products);
     catalogDialog.scrollTop = 0;
    }
   } catch (error) {
@@ -304,7 +451,8 @@ for (const modal of [catalogDialog, partsDialog, emptyDialog]) {
 
 // Search uses the same current, visible catalogue as the category windows.
 function normalizeSearch(value) {
- return String(value).toLocaleLowerCase('ru-RU').replace(/ё/g, 'е');
+ const latin = {'к':'k', 'у':'u', 'г':'g', 'о':'o', 'а':'a', 'в':'v'};
+ return String(value).toLocaleLowerCase('ru-RU').replace(/ё/g, 'е').replace(/[кугоав]/g, letter => latin[letter]);
 }
 function findCatalogMatches(products, query) {
  const term = normalizeSearch(query.trim());
@@ -367,6 +515,7 @@ function initCatalogSearch() {
   const {product, variantIndex} = match;
   catalogDialog.querySelector('h2').textContent = product.category;
   catalogList.removeAttribute('aria-busy');
+  clearPriceControls(catalogList);
   catalogList.replaceChildren(renderCard(product, variantIndex));
   if (!catalogDialog.open) catalogDialog.showModal();
   catalogDialog.scrollTop = 0;
